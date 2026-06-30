@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>dopafile - Brain-Response Content Optimisation</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --green: #3fb950;
+      --orange: #d29922;
+      --red: #f85149;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem;
+    }
+    h1 { font-size: 2rem; margin-bottom: .25rem; }
+    .subtitle { color: var(--muted); margin-bottom: 2rem; font-size: .95rem; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      padding: 3rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s;
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--accent);
+    }
+    .drop-zone input { display: none; }
+    .drop-zone p { color: var(--muted); margin-top: .5rem; }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: .6rem 1.5rem;
+      border-radius: 6px;
+      font-size: .9rem;
+      cursor: pointer;
+      margin-top: 1rem;
+    }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .score-display {
+      font-size: 3rem;
+      font-weight: 700;
+      text-align: center;
+      padding: 1rem 0;
+    }
+    .score-low { color: var(--red); }
+    .score-mid { color: var(--orange); }
+    .score-high { color: var(--green); }
+    .meta { display: flex; gap: 2rem; justify-content: center; color: var(--muted); font-size: .85rem; }
+    .section-title { font-size: 1.1rem; font-weight: 600; margin: 1rem 0 .5rem; }
+    .explanation, .proposal {
+      padding: .75rem 1rem;
+      border-left: 3px solid var(--accent);
+      margin-bottom: .5rem;
+      background: rgba(88,166,255,.05);
+      border-radius: 0 4px 4px 0;
+      font-size: .9rem;
+    }
+    .proposal { border-left-color: var(--green); background: rgba(63,185,80,.05); }
+    .proposal .delta { color: var(--green); font-weight: 600; }
+    .proposal.measured { border-left-color: var(--accent); background: rgba(88,166,255,.08); }
+    .badge.verified { background: var(--accent); color: #fff; }
+    #improvedCard { display: none; }
+    #improvedCard .gain { color: var(--green); font-weight: 700; }
+    .path { font-family: monospace; font-size: .8rem; color: var(--muted); word-break: break-all; }
+    .badge {
+      display: inline-block;
+      padding: .1rem .5rem;
+      border-radius: 12px;
+      font-size: .75rem;
+      background: var(--border);
+      color: var(--muted);
+      margin-right: .25rem;
+    }
+    #results { display: none; }
+    .spinner {
+      display: none;
+      text-align: center;
+      padding: 2rem;
+      color: var(--muted);
+    }
+    .spinner.active { display: block; }
+    #compare-section { margin-top: 2rem; }
+    .ranking-item {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: .75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .ranking-item .rank { font-size: 1.5rem; font-weight: 700; color: var(--accent); min-width: 2rem; }
+    .ranking-item .name { flex: 1; }
+    .ranking-item .rscore { font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>dopafile</h1>
+  <p class="subtitle">Multimodal brain-response prediction &amp; content optimisation powered by Tribe V2</p>
+
+  <div class="card">
+    <div class="drop-zone" id="dropZone">
+      <strong>Drop a file here or click to upload</strong>
+      <p>Supports images, videos, audio, and text files</p>
+      <input type="file" id="fileInput" accept="image/*,video/*,audio/*,.txt,.md">
+    </div>
+    <button id="analyseBtn" disabled>Analyse</button>
+  </div>
+
+  <div class="spinner" id="spinner">Analysing... this may take a moment.</div>
+
+  <div id="results">
+    <div class="card">
+      <div class="section-title">Engagement Score</div>
+      <div class="score-display" id="scoreValue">--</div>
+      <div class="meta">
+        <span>Confidence: <strong id="confidence">--</strong></span>
+        <span>Uncertainty: <strong id="uncertainty">--</strong></span>
+        <span>Type: <strong id="contentType">--</strong></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Explanations</div>
+      <div id="explanations"></div>
+    </div>
+
+    <div class="card" id="improvedCard">
+      <div class="section-title">Generated Improved Version</div>
+      <p>Re-scored through Tribe V2: <span id="baselineScore">--</span> &rarr;
+        <span class="gain" id="optScore">--</span></p>
+      <p class="path" id="improvedPath"></p>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Optimisation Proposals</div>
+      <div id="proposals"></div>
+    </div>
+  </div>
+
+  <script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const analyseBtn = document.getElementById('analyseBtn');
+    const spinner = document.getElementById('spinner');
+    const results = document.getElementById('results');
+    let selectedFile = null;
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) {
+        selectedFile = e.dataTransfer.files[0];
+        dropZone.querySelector('strong').textContent = selectedFile.name;
+        analyseBtn.disabled = false;
+      }
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files.length) {
+        selectedFile = fileInput.files[0];
+        dropZone.querySelector('strong').textContent = selectedFile.name;
+        analyseBtn.disabled = false;
+      }
+    });
+
+    analyseBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+      analyseBtn.disabled = true;
+      results.style.display = 'none';
+      spinner.classList.add('active');
+
+      const form = new FormData();
+      form.append('file', selectedFile);
+
+      try {
+        const res = await fetch('/analyse', { method: 'POST', body: form });
+        const data = await res.json();
+        renderResults(data);
+      } catch (err) {
+        alert('Analysis failed: ' + err.message);
+      } finally {
+        spinner.classList.remove('active');
+        analyseBtn.disabled = false;
+      }
+    });
+
+    function scoreClass(s) {
+      if (s >= 70) return 'score-high';
+      if (s >= 40) return 'score-mid';
+      return 'score-low';
+    }
+
+    function renderResults(data) {
+      const s = data.engagement.score;
+      const el = document.getElementById('scoreValue');
+      el.textContent = s.toFixed(1) + ' / 100';
+      el.className = 'score-display ' + scoreClass(s);
+      document.getElementById('confidence').textContent = (data.engagement.confidence * 100).toFixed(0) + '%';
+      document.getElementById('uncertainty').textContent = data.engagement.uncertainty.toFixed(3);
+      document.getElementById('contentType').textContent = data.content_type;
+
+      const expDiv = document.getElementById('explanations');
+      expDiv.innerHTML = data.explanations.map(e =>
+        `<div class="explanation"><span class="badge">${e.region}</span> ${e.description}</div>`
+      ).join('');
+
+      const improvedCard = document.getElementById('improvedCard');
+      if (data.improved_path && data.optimized_score != null) {
+        document.getElementById('baselineScore').textContent = s.toFixed(1);
+        document.getElementById('optScore').textContent =
+          data.optimized_score.toFixed(1) + ' (+' + data.improvement.toFixed(1) + ')';
+        document.getElementById('improvedPath').textContent = data.improved_path;
+        improvedCard.style.display = 'block';
+      } else {
+        improvedCard.style.display = 'none';
+      }
+
+      const propDiv = document.getElementById('proposals');
+      propDiv.innerHTML = data.proposals.map(p => {
+        const verified = p.measured
+          ? '<span class="badge verified">verified</span>' : '';
+        const sign = p.predicted_delta >= 0 ? '+' : '';
+        return `<div class="proposal${p.measured ? ' measured' : ''}">` +
+          `<span class="badge">${p.category}</span>${verified} ${p.description} ` +
+          `<span class="delta">${sign}${p.predicted_delta.toFixed(1)}</span></div>`;
+      }).join('');
+
+      results.style.display = 'block';
+    }
+  </script>
+</body>
+</html>
