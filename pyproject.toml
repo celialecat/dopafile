@@ -1,0 +1,82 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dopafile"
+version = "0.1.0"
+description = "Multimodal brain-response prediction and content optimisation powered by Tribe V2"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "Celia Lecat"}]
+
+dependencies = [
+  "tribev2 @ git+https://github.com/facebookresearch/tribev2.git",
+  "numpy>=2.0",
+  "torch>=2.5.1,<2.7",
+  "einops",
+  "moviepy>=2.2.1",
+  "soundfile",
+  "julius",
+  "Pillow",
+  "transformers>=4.40",
+  "huggingface_hub",
+]
+
+[project.optional-dependencies]
+encoders = [
+  "transformers>=4.40",
+  "Pillow",
+  "soundfile",
+  "julius",
+]
+api = [
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.27",
+  "python-multipart",
+]
+all = [
+  "dopafile[encoders,api]",
+]
+dev = [
+  "dopafile[all]",
+  "pytest>=8",
+  "ruff>=0.4",
+  "mypy>=1.10",
+]
+
+[project.urls]
+Repository = "https://github.com/celialecat/dopafile"
+
+[project.scripts]
+dopafile-server = "dopafile.api.server:run_server"
+
+[tool.setuptools.packages.find]
+include = ["dopafile*"]
+
+[tool.ruff]
+line-length = 99
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
+
+# These modules wrap dynamically-typed third-party ML APIs (transformers
+# AutoModel/AutoProcessor, tribev2) whose concrete types are only known at
+# load time, so static attribute/return typing does not apply cleanly.
+[[tool.mypy.overrides]]
+module = [
+  "dopafile.encoders.image",
+  "dopafile.encoders.audio",
+  "dopafile.encoders.text",
+  "dopafile.tribe.bridge",
+]
+disable_error_code = ["union-attr", "misc", "operator", "no-any-return", "attr-defined"]
